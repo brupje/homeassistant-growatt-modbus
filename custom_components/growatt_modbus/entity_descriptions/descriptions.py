@@ -37,6 +37,9 @@ class GrowattSelectEntityDescription(SelectEntityDescription):
 
     # Maps the displayed option label to the raw register value to write.
     options_map: dict[str, int] = field(default_factory=dict)
+    # Refuse writes while the register holds a value outside options_map, for
+    # settings where overwriting a value we do not understand could do harm.
+    protect_unknown: bool = False
 
 
 @dataclass(frozen=True, kw_only=True)

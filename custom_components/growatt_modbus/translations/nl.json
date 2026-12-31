@@ -177,6 +177,9 @@
     "optimization_failed": {
       "message": "EMHASS-optimalisatie mislukt: {error}"
     },
+    "unknown_value": {
+      "message": "De omvormer bevat een waarde ({value}) die deze integratie niet herkent, dus deze is niet gewijzigd."
+    },
     "write_failed": {
       "message": "Schrijven naar het Growatt-apparaat is mislukt: {error}"
     }

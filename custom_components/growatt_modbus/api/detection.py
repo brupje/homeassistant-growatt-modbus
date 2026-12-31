@@ -6,6 +6,7 @@ it speaks, used by the config flow before a device type is committed.
 """
 
 import logging
+from dataclasses import replace
 
 from .client import GrowattModbusBase
 from .const import DeviceTypes
@@ -13,6 +14,7 @@ from .device_type.attrs import ATTR_SERIAL_NUMBER
 from .device_type.base import GrowattDeviceInfo
 from .device_type.inverter_120 import HOLDING_REGISTERS_120, MAXIMUM_DATA_LENGTH_120
 from .device_type.inverter_315 import HOLDING_REGISTERS_315, MAXIMUM_DATA_LENGTH_315
+from .device_type.models import DEVICE_TYPE_CODE_REGISTER, MOD_HYBRID_DEVICE_CODES
 from .device_type.storage_120 import (
     SERIAL_NUMBER_REGISTER as STORAGE_SERIAL_NUMBER_REGISTER,
 )
@@ -47,6 +49,17 @@ async def _probe(
         return None
 
 
+async def _is_mod_hybrid(device: GrowattModbusBase, unit: int) -> bool:
+    """Whether holding 43 identifies the device as a MOD/MID hybrid."""
+    address = DEVICE_TYPE_CODE_REGISTER.register
+    try:
+        values = await device.read_holding_registers(address, 1, unit)
+    except ModbusException as err:
+        _LOGGER.debug("Device type code read rejected by the device: %s", err)
+        return False
+    return values.get(address) in MOD_HYBRID_DEVICE_CODES
+
+
 async def get_device_info(
     device: GrowattModbusBase, unit: int, fixed_device_types: DeviceTypes | None = None
 ) -> GrowattDeviceInfo | None:
@@ -72,6 +85,18 @@ async def get_device_info(
             return None
 
     _LOGGER.debug("Detecting Growatt device info")
+    # The hybrids are recognised by their device type code. Their version
+    # register (holding 88) is no help: a MOD TL3-XH reports 3.08 and a MOD
+    # TL3-HU 13.32, neither of which matches a protocol range below.
+    if await _is_mod_hybrid(device, unit):
+        hybrid = await _probe(device, STORAGE_IDENTITY_REGISTERS, minimal_length, unit)
+        _LOGGER.debug("MOD/MID hybrid: %s", hybrid)
+        if hybrid is not None:
+            # Holding 44 reports 8 trackers on both models, which would create
+            # sensors for strings that do not exist. Suggest the 2 that the
+            # device type code stands for; the user can change it.
+            return replace(hybrid, is_hybrid=True, mppt_trackers=2)
+
     inverter_v120 = await _probe(device, HOLDING_REGISTERS_120, minimal_length, unit)
     _LOGGER.debug("Inverter Protocol v1.24: %s", inverter_v120)
 
@@ -99,9 +124,11 @@ def default_device_type(info: GrowattDeviceInfo) -> DeviceTypes:
 
     ``info.device_type`` is the register-43 description ("2 tracker and 3phase
     ..."), not a :class:`DeviceTypes` value, so it cannot be the form default.
-    Detection cannot tell a plain v1.24 inverter from a hybrid; the user
-    picks hybrid where it applies.
+    Only the MOD/MID hybrids can be told apart from a plain v1.24 inverter; for
+    other hybrids the user picks hybrid by hand.
     """
+    if info.is_hybrid:
+        return DeviceTypes.HYBRID_120
     if info.modbus_version >= 3.0:
         return DeviceTypes.INVERTER_315
     return DeviceTypes.INVERTER_120

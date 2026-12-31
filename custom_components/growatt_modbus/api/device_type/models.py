@@ -54,6 +54,8 @@ class GrowattDeviceInfo:
     grid_phases: int
     modbus_version: float
     device_type: str = ""
+    # Set by auto-detection when the device identified itself as a hybrid.
+    is_hybrid: bool = False
 
 
 DEVICE_TYPE_CODES = {
@@ -75,6 +77,17 @@ DEVICE_TYPE_CODES = {
     10003: "Web-ShineWebBox",
     10004: "WL-WIFI Module",
 }
+
+
+# Device type codes (holding 43) of the three-phase MOD/MID hybrids. Matched
+# exactly: the 0x1500 entry above also covers the WIT/WIS codes (56xx), which
+# are different hardware.
+MOD_HYBRID_DEVICE_CODES = frozenset(
+    {
+        5400,  # MOD/MID TL3-XH - verified on a live MOD TL3-XH
+        5401,  # MOD/MID TL3-HU - from a MOD 12KTL3-HU register scan
+    }
+)
 
 
 def device_type(register) -> str:

@@ -31,8 +31,10 @@ from .device_type.inverter_315 import (
     INPUT_REGISTERS_315,
     MAXIMUM_DATA_LENGTH_315,
 )
+from .device_type.models import DEVICE_TYPE_CODE_REGISTER, MOD_HYBRID_DEVICE_CODES
 from .device_type.storage_120 import (
     BATTERY_MODULE_COUNT_REGISTER,
+    MOD_HYBRID_UNSUPPORTED,
     STORAGE_HOLDING_REGISTERS_120,
     STORAGE_INPUT_REGISTERS_120,
     build_battery_module_input_registers,
@@ -146,11 +148,20 @@ class GrowattDevice:
         self.device = GrowattDeviceType
         self.battery_modules = battery_modules
         self.tou_slots = tou_slots
+        self.unit = unit
         self._input_cache: LRUCache = LRUCache(10)
+        # Names of holding registers this particular model does not implement.
+        self._unsupported: frozenset[str] = frozenset()
+        self._build_register_map()
 
+    def _build_register_map(self) -> None:
+        """(Re)build the register maps and the indexes derived from them."""
         self.device_registers = get_register_information(
-            GrowattDeviceType, battery_modules, tou_slots
+            self.device, self.battery_modules, self.tou_slots
         )
+        for address, register in list(self.device_registers.holding.items()):
+            if register.name in self._unsupported:
+                del self.device_registers.holding[address]
         self.max_length = self.device_registers.max_length
         self.holding_register = self.device_registers.holding
         self.input_register = self.device_registers.input
@@ -163,8 +174,25 @@ class GrowattDevice:
         self._input_by_name = {
             register.name: register for register in self.input_register.values()
         }
+        self._input_cache.clear()
 
-        self.unit = unit
+    async def drop_unsupported_registers(self) -> None:
+        """Remove the registers this model is known not to implement.
+
+        They read 0 and ignore writes, so the entities built on them would show
+        a wrong value and appear to do nothing.
+        """
+        if self.device not in _STORAGE_TYPES:
+            return
+        address = DEVICE_TYPE_CODE_REGISTER.register
+        try:
+            data = await self.modbus.read_holding_registers(address, 1, self.unit)
+        except Exception as err:  # noqa: BLE001 - unknown model: keep everything
+            _LOGGER.debug("Reading the device type code failed: %s", err)
+            return
+        if data.get(address) in MOD_HYBRID_DEVICE_CODES:
+            self._unsupported = MOD_HYBRID_UNSUPPORTED
+            self._build_register_map()
 
     async def read_battery_module_count(self) -> int:
         """Read the number of battery modules from holding register 185."""
@@ -210,19 +238,7 @@ class GrowattDevice:
     def set_battery_modules(self, count: int) -> None:
         """Rebuild the register map for `count` battery modules."""
         self.battery_modules = count
-        self.device_registers = get_register_information(
-            self.device, count, self.tou_slots
-        )
-        self.max_length = self.device_registers.max_length
-        self.holding_register = self.device_registers.holding
-        self.input_register = self.device_registers.input
-        self._holding_by_name = {
-            register.name: register for register in self.holding_register.values()
-        }
-        self._input_by_name = {
-            register.name: register for register in self.input_register.values()
-        }
-        self._input_cache.clear()
+        self._build_register_map()
 
     async def connect(self):
         await self.modbus.connect()

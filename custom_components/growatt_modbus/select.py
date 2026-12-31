@@ -13,6 +13,7 @@ from homeassistant.const import (
     EntityCategory,
 )
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
@@ -111,7 +112,6 @@ class GrowattSelect(GrowattEntity, SelectEntity):
         super().__init__(coordinator, entry, description.key)
         self.entity_description: GrowattSelectEntityDescription = description
         self._attr_translation_key = entity_translation_key(description.key)
-        self._attr_options = list(description.options_map)
         # Reverse map: raw register value -> option label.
         self._value_to_option = {v: k for k, v in description.options_map.items()}
 
@@ -123,7 +123,28 @@ class GrowattSelect(GrowattEntity, SelectEntity):
         )
 
     @property
+    def _protected_value(self) -> int | None:
+        """The register's value, if it is unrecognised and must be kept."""
+        raw = self.coordinator.data.get(self.entity_description.key)
+        if (
+            raw is None
+            or not self.entity_description.protect_unknown
+            or int(raw) in self._value_to_option
+        ):
+            return None
+        return int(raw)
+
+    @property
+    def options(self) -> list[str]:
+        """The selectable options, or only the current value if protected."""
+        if (value := self._protected_value) is not None:
+            return [f"Unknown ({value})"]
+        return list(self.entity_description.options_map)
+
+    @property
     def current_option(self) -> str | None:
+        if (value := self._protected_value) is not None:
+            return f"Unknown ({value})"
         raw = self.coordinator.data.get(self.entity_description.key)
         if raw is None:
             return None
@@ -131,6 +152,13 @@ class GrowattSelect(GrowattEntity, SelectEntity):
 
     async def async_select_option(self, option: str) -> None:
         """Write the selected option to the backing holding register."""
+        if (value := self._protected_value) is not None:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="unknown_value",
+                translation_placeholders={"value": str(value)},
+            )
+
         if option not in self.entity_description.options_map:
             _LOGGER.error(
                 "Unknown option %s for %s", option, self.entity_description.key

@@ -99,6 +99,14 @@ _BMS_STATUSES = {
 BMS_STATUS_OPTIONS = [*_BMS_STATUSES.values(), "Unknown"]
 
 
+# Holding registers the MOD/MID hybrids do not implement. Verified on a live MOD
+# TL3-XH: 900-999 all read 0 while the inverter's real limits were 80% (3048)
+# and 25% (3067). A MOD TL3-HU owner saw the same 0% (issue #63).
+MOD_HYBRID_UNSUPPORTED = frozenset(
+    {ATTR_BATTERY_GLOBAL_CHARGE_STOP_SOC, ATTR_BATTERY_GLOBAL_DISCHARGE_STOP_SOC}
+)
+
+
 def bms_status(register) -> str:
     return _BMS_STATUSES.get(register, "Unknown")
 

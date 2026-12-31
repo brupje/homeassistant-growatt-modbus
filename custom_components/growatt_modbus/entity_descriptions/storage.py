@@ -72,6 +72,7 @@ from ..api.device_type.base import (
     ATTR_GENERATOR_CHARGE_ENABLED,
     ATTR_GENERATOR_FORCE,
     ATTR_GRID_FIRST_STOP_SOC,
+    ATTR_INVERTER_ENABLED,
     ATTR_INVERTER_MODE,
     ATTR_INVERTER_RATED_POWER,
     ATTR_INVERTER_STATUS,
@@ -113,6 +114,10 @@ from .descriptions import (
 )
 
 STORAGE_SWITCH_TYPES: tuple[GrowattSwitchEntityDescription, ...] = (
+    GrowattSwitchEntityDescription(
+        key=ATTR_INVERTER_ENABLED,
+        name="Inverter Power",
+    ),
     GrowattSwitchEntityDescription(key=ATTR_AC_CHARGE_ENABLED, name="AC Charge"),
     GrowattSwitchEntityDescription(
         key=ATTR_PRE_PTO_ENABLED,

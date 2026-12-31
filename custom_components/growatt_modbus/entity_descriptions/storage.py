@@ -252,7 +252,10 @@ STORAGE_SELECT_TYPES: tuple[GrowattSelectEntityDescription, ...] = (
     GrowattSelectEntityDescription(
         key=ATTR_BATTERY_TYPE,
         name="Battery Type",
+        # Holding 3070. A MOD TL3-HU with APX batteries reads 205, which is not
+        # in the spec's 0-2 range.
         options_map={"Lithium": 0, "Lead-acid": 1, "Other": 2},
+        protect_unknown=True,
     ),
     GrowattSelectEntityDescription(
         key=ATTR_GENERATOR_FORCE,

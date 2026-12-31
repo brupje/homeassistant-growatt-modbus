@@ -33,6 +33,19 @@ Currently there are 2 protocol versions supported with this integration:
 The storage / hybrid (Protocol II) register map has been updated to the
 **V1.39 (2024-04-16)** specification.
 
+### Which device type should I pick?
+Setup asks for a *Device type*:
+
+| Device type | Pick it for |
+|---|---|
+| Hybrid Inverter Protocol version 1.24 | Three-phase hybrids with a battery connection: MOD TL3-XH, MOD TL3-HU, MID TL3-XH, MID TL3-HU |
+| RTU 2 - Inverter v1.24 | Newer inverters without a battery (RTU Protocol 2) |
+| RTU - Inverter v3.15 | Older inverters with up to two strings (RTU Protocol 3.15) |
+
+The MOD and MID hybrids are recognised automatically, and *Hybrid* is
+preselected for them. Check the number of solar strings, since these inverters
+do not report it reliably. For other hybrids, pick *Hybrid* yourself.
+
 ### Storage / hybrid (Protocol II V1.39)
 In addition to the existing telemetry, the storage/hybrid device type now
 exposes:
@@ -42,9 +55,14 @@ exposes:
     the Grid-First discharge rate / Battery-First charge rate / Battery-First
     stop SOC (these three moved from read-only `sensor.*` to writable
     `number.*`), plus the generic Battery charge stop SOC / Battery discharge
-    stop SOC (holding 951/952, not tied to a priority mode).
+    stop SOC (holding 951/952, not tied to a priority mode). MOD and MID
+    hybrids do not implement 951/952, so those two are not offered there; use
+    the Battery-First stop SOC (3048), On-Grid stop-discharge SOC (3067) and
+    Off-Grid stop-discharge SOC (3037) instead.
   * `select`: export limit (disable / RS485 / RS232 / CT), battery type,
-    generator force, UPS output voltage, UPS output frequency.
+    generator force, UPS output voltage, UPS output frequency. If the inverter
+    reports a battery type outside the documented values, it is shown as
+    `Unknown (<value>)` and cannot be changed.
   * `number`: export limit power rate (%), in addition to the SOC settings.
   * `switch`: AC charge, pre-PTO, generator charge, UPS function, dry contact.
   * `button`: "Sync device time" writes the Home Assistant host clock to the

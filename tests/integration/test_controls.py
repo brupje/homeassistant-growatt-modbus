@@ -1,5 +1,7 @@
 """Integration tests: the writable control entities write the right registers."""
 
+import pytest
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 
 
@@ -57,6 +59,47 @@ async def test_select_writes_mapped_value(hass, setup_storage):
         blocking=True,
     )
     assert (3070, 1) in fake.writes  # Lead-acid -> 1
+
+
+async def test_unrecognised_battery_type_is_shown_and_not_overwritten(
+    hass, setup_storage
+):
+    """A MOD TL3-HU with APX batteries reports 205 in holding 3070."""
+    entry, fake = setup_storage
+    eid = _entity_id(hass, entry, "select", "_battery_type")
+    fake.registers[3070] = 205
+    await entry.runtime_data.main_coordinator.async_refresh()
+    await hass.async_block_till_done()
+
+    state = hass.states.get(eid)
+    assert state.state == "Unknown (205)"
+    assert state.attributes["options"] == ["Unknown (205)"]
+
+    for option in ("Lithium", "Unknown (205)"):
+        with pytest.raises(HomeAssistantError):
+            await hass.services.async_call(
+                "select",
+                "select_option",
+                {"entity_id": eid, "option": option},
+                blocking=True,
+            )
+    assert fake.registers[3070] == 205
+    assert not fake.writes
+
+
+async def test_mod_hybrid_has_no_global_stop_soc_entities(
+    hass, fake_modbus, setup_with_transport
+):
+    """MOD hybrids read 0 from 951/952 and ignore writes (issue #63)."""
+    fake_modbus.registers[43] = 5401
+    entry = await setup_with_transport(return_value=fake_modbus)
+
+    unique_ids = {
+        e.unique_id
+        for e in er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
+    }
+    assert not [uid for uid in unique_ids if "_battery_global_" in uid]
+    assert any(uid.endswith("_battery_charge_stop_soc") for uid in unique_ids)
 
 
 async def test_switch_writes_one_and_zero(hass, setup_storage):

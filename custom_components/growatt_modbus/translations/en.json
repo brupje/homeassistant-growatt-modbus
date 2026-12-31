@@ -711,6 +711,9 @@
     "optimization_failed": {
       "message": "EMHASS optimization failed: {error}"
     },
+    "unknown_value": {
+      "message": "The inverter holds a value ({value}) this integration does not recognise, so it was left unchanged."
+    },
     "write_failed": {
       "message": "Writing to the Growatt device failed: {error}"
     }

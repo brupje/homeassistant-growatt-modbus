@@ -183,6 +183,8 @@ async def _async_setup_connected_entry(
     # its unique_id prefix from the stored serial.
     await async_repair_empty_serial(hass, entry, device)
 
+    await device.drop_unsupported_registers()
+
     # Auto-detect the battery module count (holding register 185) unless the
     # user pinned it via the options flow.
     if not device.battery_modules and device_type in (

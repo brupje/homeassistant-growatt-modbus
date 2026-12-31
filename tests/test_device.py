@@ -77,3 +77,37 @@ def test_read_holding_register_decodes_values():
     reg = (GrowattDeviceRegisters(name="probe", register=999, value_type=int),)
     result = asyncio.run(dev.read_holding_register(reg))
     assert result["probe"] == 42
+
+
+_GLOBAL_STOP_SOC = {
+    "battery_global_charge_stop_soc",
+    "battery_global_discharge_stop_soc",
+}
+
+
+@pytest.mark.parametrize("code", [5400, 5401])
+def test_mod_hybrids_drop_registers_951_and_952(code):
+    dev = _device(_FakeModbus(holding={43: code}), battery_modules=0)
+    asyncio.run(dev.drop_unsupported_registers())
+
+    assert not _GLOBAL_STOP_SOC & dev.get_register_names()
+    assert dev.get_holding_register_by_name("battery_global_charge_stop_soc") is None
+    # The limits these models do implement stay.
+    assert {
+        "battery_charge_stop_soc",
+        "on_grid_discharge_stop_soc",
+        "grid_first_stop_soc",
+    } <= dev.get_register_names()
+
+    # Detecting the battery modules rebuilds the map; they must stay out.
+    dev.set_battery_modules(2)
+    assert not _GLOBAL_STOP_SOC & dev.get_register_names()
+
+
+@pytest.mark.parametrize(
+    "modbus", [_FakeModbus(holding={43: 5603}), _FakeModbus(raise_on_read=True)]
+)
+def test_other_or_unknown_models_keep_registers_951_and_952(modbus):
+    dev = _device(modbus, battery_modules=0)
+    asyncio.run(dev.drop_unsupported_registers())
+    assert dev.get_register_names() >= _GLOBAL_STOP_SOC

@@ -167,9 +167,14 @@ class GrowattSwitch(GrowattEntity, RestoreEntity, SwitchEntity):
             )
             return
 
+        if self.entity_description.key == "inverter_enabled":
+            current = self.coordinator.data.get(self.entity_description.key)
+            if current is not None:
+                value = (int(current) & 0xFF00) | (1 if value else 0)
+
         await self.coordinator.write_register(register.register, value)
         # Optimistically reflect the change, then re-read from the device.
-        self._attr_is_on = bool(value)
+        self._attr_is_on = bool(value & 0x00FF)
         self.async_write_ha_state()
         await self.coordinator.async_request_refresh()
 
@@ -190,5 +195,8 @@ class GrowattSwitch(GrowattEntity, RestoreEntity, SwitchEntity):
         """Handle updated data from the coordinator."""
         if (state := self.coordinator.data.get(self.entity_description.key)) is None:
             return
-        self._attr_is_on = int(state) == 1
+        if self.entity_description.key == "inverter_enabled":
+            self._attr_is_on = (int(state) & 0x00FF) == 1
+        else:
+            self._attr_is_on = int(state) == 1
         self.async_write_ha_state()
